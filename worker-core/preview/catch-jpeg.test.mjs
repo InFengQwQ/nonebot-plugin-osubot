@@ -51,3 +51,15 @@ test("Catch emits deterministic JPEG, not PNG in disguise",()=>{
  assert.deepEqual([...out.body.slice(-2)],[0xff,0xd9]);
  assert.deepEqual(out.body,renderCatchJpeg({chart:sample}).body);
 });
+
+test("Kiai only shades the background and does not change Catch objects",()=>{
+ const chart=sample.replace("[HitObjects]","1200,-100,4,2,0,50,0,1\n2700,-100,4,2,0,50,0,0\n[HitObjects]");
+ const plain=buildCatchScene(parseChart(sample));
+ const shaded=buildCatchScene(parseChart(chart));
+ assert.deepEqual(shaded.kiai,[[1200,2700]]);
+ assert.deepEqual(shaded.items,plain.items);
+ assert.notDeepEqual(renderCatchJpeg({chart}).body,renderCatchJpeg({chart:sample}).body);
+ const open=chart.replace("2700,-100,4,2,0,50,0,0\n","");
+ const ending=buildCatchScene(parseChart(open));
+ assert.deepEqual(ending.kiai,[[1200,ending.last]]);
+});

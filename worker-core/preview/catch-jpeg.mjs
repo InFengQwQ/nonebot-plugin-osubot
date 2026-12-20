@@ -3,7 +3,7 @@ import { Raster } from "./png.mjs";
 import { sliderGeometry, sliderPosition } from "./slider-path.mjs";
 import { encodeJpeg } from "./vendor/jpeg-encoder.mjs";
 
-const PALETTE = ["#101018", "#323345", "#dce3ff", "#ff80a8", "#79c8ff", "#ffe476"];
+const PALETTE = ["#101018", "#323345", "#dce3ff", "#ff80a8", "#79c8ff", "#ffe476", "#252032"];
 const RGB = PALETTE.map(hex => [1,3,5].map(i => parseInt(hex.slice(i,i+2),16)));
 const COLUMN_TIME = 12000, COLUMN_WIDTH = 148;
 const IMAGE_HEIGHT = 900, GUTTER = 20, PLOT_WIDTH = 108;
@@ -86,7 +86,7 @@ function sliderEvents(note, beatLength, tickRate) {
 export function buildCatchScene(chart) {
   const tempos=chart.timingPoints.filter(point=>!point.inherited);
   if(chart.mode!==2 || chart.formatVersion<8 || !tempos.length || tempos[0].time>chart.hitObjects[0].time ||
-      chart.timingPoints.some(point=>point.effects&1 || point.inherited && !point.generateTicks) ||
+      chart.timingPoints.some(point=>point.inherited && !point.generateTicks) ||
       !Number.isFinite(chart.sliderTickRate) || chart.sliderTickRate<0.25 || chart.sliderTickRate>4 ||
       chart.hitObjects.some(note=>note.kind==="hold"))throw scopeError();
   const random=legacyRandom();
@@ -113,7 +113,24 @@ export function buildCatchScene(chart) {
     if(items.length>MAX_ITEMS)throw limitError();
   }
   if(!items.length)throw scopeError();
-  return {items, tempos, first:chart.hitObjects[0].time, last:chart.duration};
+  const first=chart.hitObjects[0].time, last=chart.duration;
+  return {items, tempos, first, last, kiai:kiaiSpans(chart.timingPoints, first, last)};
+}
+
+function kiaiSpans(points, first, last) {
+  const spans=[];
+  let start=null;
+  for (const {time, effects} of points) {
+    if (time>last) break;
+    if (effects&1) {
+      start ??= Math.max(first,time);
+    } else if (start!==null) {
+      if (time>start) spans.push([start,time]);
+      start=null;
+    }
+  }
+  if (start!==null && last>start) spans.push([start,last]);
+  return spans;
 }
 
 export function catchBarLines(scene, speedRate) {
@@ -145,14 +162,23 @@ function drawCatch(scene, speedRate) {
   if(columns>MAX_COLUMNS)throw limitError();
   const image=new Raster(columns*COLUMN_WIDTH+GUTTER,IMAGE_HEIGHT,PALETTE);
   const bottom=IMAGE_HEIGHT-GUTTER;
+  const yAt = offset => bottom-offset*(IMAGE_HEIGHT-2*GUTTER)/COLUMN_TIME;
   const rowAt = time => {
     const elapsed=time-scene.first;
     const column=Math.floor(elapsed/COLUMN_TIME);
-    const y=bottom-(elapsed-column*COLUMN_TIME)*(IMAGE_HEIGHT-2*GUTTER)/COLUMN_TIME;
+    const y=yAt(elapsed-column*COLUMN_TIME);
     return { x:GUTTER+column*COLUMN_WIDTH,y};
   };
   for(let column=0;column<columns;column++){
     const x=GUTTER+column*COLUMN_WIDTH;
+    const begin=scene.first+column*COLUMN_TIME, end=begin+COLUMN_TIME;
+    for (const [start, finish] of scene.kiai) {
+      if (finish<=begin) continue;
+      if (start>=end) break;
+      const y=yAt(Math.min(finish,end)-begin);
+      const top=yAt(Math.max(start,begin)-begin);
+      image.rect(x,y,PLOT_WIDTH,top-y,6);
+    }
     image.line(x,GUTTER,x,bottom,1);
     image.line(x+PLOT_WIDTH,GUTTER,x+PLOT_WIDTH,bottom,1);
   }
