@@ -129,7 +129,7 @@ export function parseChart(text) {
   const metadata = new Map();
   const timingPoints = [], hitObjects = [];
   let section, mode = 0, circleSize = 5, sliderMultiplier = 1.4, totalSliderPoints = 0;
-  let previewTime = -1, approachRate, overallDifficulty = 5;
+  let previewTime = -1, approachRate, overallDifficulty = 5, sliderTickRate = 1;
   for (const [raw] of lines) {
     if (raw.length > MAX_LINE) fail("Chart line is too long.");
     const line = raw.trim();
@@ -161,6 +161,7 @@ export function parseChart(text) {
         if (key === "OverallDifficulty" && DECIMAL.test(value) && Number(value) >= 0 && Number(value) <= 18) overallDifficulty = Number(value);
         if (key === "CircleSize") circleSize = number(value, 0, 18);
         if (key === "SliderMultiplier") sliderMultiplier = number(value, 0.01, 100);
+        if (key === "SliderTickRate") sliderTickRate = Number(value);
       } else if (section === "Metadata" && ["Title", "TitleUnicode", "Artist", "ArtistUnicode", "Creator", "Version"].includes(key)) {
         metadata.set(key, Array.from(value).slice(0, 160).join(""));
       }
@@ -178,6 +179,6 @@ export function parseChart(text) {
     title: metadata.get("TitleUnicode") || metadata.get("Title") || "Untitled",
     artist: metadata.get("ArtistUnicode") || metadata.get("Artist") || "",
     creator: metadata.get("Creator") || "", version: metadata.get("Version") || "",
-    timingPoints, hitObjects, duration, previewTime, approachRate: approachRate ?? overallDifficulty,
+    timingPoints, hitObjects, duration, previewTime, sliderTickRate, approachRate: approachRate ?? overallDifficulty,
   };
 }
