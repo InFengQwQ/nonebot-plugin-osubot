@@ -1,6 +1,6 @@
 import { parseChart } from "./chart.mjs";
 import { Raster } from "./png.mjs";
-import { sliderGeometry, sliderPosition } from "./standard-gif.mjs";
+import { sliderGeometry, sliderPosition } from "./slider-path.mjs";
 import { encodeJpeg } from "./vendor/jpeg-encoder.mjs";
 
 const PALETTE = ["#101018", "#323345", "#dce3ff", "#ff80a8", "#79c8ff", "#ffe476"];
@@ -42,8 +42,7 @@ function bananaTimes(note) {
 
 function sliderEvents(note, beatLength, tickRate) {
   const duration=note.endTime-note.time, spanCount=note.slider.repeats;
-  if(duration<=0 || note.slider.length<=0 || note.slider.curve!=="L" ||
-      note.slider.points.some(point=>point.curve && point.curve!=="L"))throw scopeError();
+  if(duration<=0 || note.slider.length<=0)throw scopeError();
   const geometry=sliderGeometry(note);
   if(geometry.path.length<2)throw scopeError();
   const spanDuration=duration/spanCount, tickInterval=beatLength/tickRate;
@@ -85,14 +84,16 @@ function sliderEvents(note, beatLength, tickRate) {
 }
 
 export function buildCatchScene(chart) {
-  const timing=chart.timingPoints.filter(point=>!point.inherited);
-  if(chart.mode!==2 || chart.formatVersion<8 || timing.length!==1 || timing[0].time>chart.hitObjects[0].time ||
-      chart.timingPoints.some(point=>point.effects&1 || point.inherited && (point.beatLength!==-100 || !point.generateTicks)) ||
+  const tempos=chart.timingPoints.filter(point=>!point.inherited);
+  if(chart.mode!==2 || chart.formatVersion<8 || !tempos.length || tempos[0].time>chart.hitObjects[0].time ||
+      chart.timingPoints.some(point=>point.effects&1 || point.inherited && !point.generateTicks) ||
       !Number.isFinite(chart.sliderTickRate) || chart.sliderTickRate<0.25 || chart.sliderTickRate>4 ||
       chart.hitObjects.some(note=>note.kind==="hold"))throw scopeError();
   const random=legacyRandom();
   const items=[];
+  let tempoIndex=0;
   for(const note of chart.hitObjects){
+    while(tempoIndex+1<tempos.length && tempos[tempoIndex+1].time<=note.time)tempoIndex++;
     if(note.kind==="spinner"){
       for(const time of bananaTimes(note)){
         const x=Math.fround(512*random());
@@ -100,7 +101,7 @@ export function buildCatchScene(chart) {
         items.push({time,x,kind:"banana"});
       }
     } else if(note.slider) {
-      for(const item of sliderEvents(note,timing[0].beatLength,chart.sliderTickRate)){
+      for(const item of sliderEvents(note,tempos[tempoIndex].beatLength,chart.sliderTickRate)){
         if(item.kind==="tiny")item.x+=Math.trunc(-20+40*random());
         if(item.kind==="droplet")random();
         item.x=clamp(item.x,0,512);
@@ -112,10 +113,34 @@ export function buildCatchScene(chart) {
     if(items.length>MAX_ITEMS)throw limitError();
   }
   if(!items.length)throw scopeError();
-  return {items, timing:timing[0], first:chart.hitObjects[0].time, last:chart.duration};
+  return {items, tempos, first:chart.hitObjects[0].time, last:chart.duration};
 }
 
-function drawCatch(scene) {
+export function catchBarLines(scene, speedRate) {
+  const bars=[];
+  for(let i=0;i<scene.tempos.length;i++){
+    const timing=scene.tempos[i], step=timing.beatLength*timing.meter;
+    const last=Math.min(scene.last+1,scene.tempos[i+1]?.time??Infinity);
+    const first=timing.time+Math.max(0,Math.ceil((scene.first-timing.time)/step))*step;
+    if(step<=0 || (last-first)/step>600)throw limitError();
+    for(let time=first;time<last && time<=scene.last;time+=step){
+      if(bars.length>=600)throw limitError();
+      bars.push({time, label:(time/speedRate/1000).toFixed(1)});
+    }
+  }
+  return bars;
+}
+
+function normalizedSpeed(options) {
+  if(!options)return 1;
+  const {modCodes=[],speedRate,odFlag,cvtFlag}=options;
+  if(odFlag!=null || cvtFlag!=null || modCodes.length>1)throw scopeError();
+  const allowed=modCodes[0]==="DT"?1.5:modCodes[0]==="HT"?0.75:modCodes.length===0?1:null;
+  if(allowed===null || speedRate!==allowed)throw scopeError();
+  return allowed;
+}
+
+function drawCatch(scene, speedRate) {
   const columns=1+Math.floor((scene.last-scene.first)/COLUMN_TIME);
   if(columns>MAX_COLUMNS)throw limitError();
   const image=new Raster(columns*COLUMN_WIDTH+GUTTER,IMAGE_HEIGHT,PALETTE);
@@ -131,13 +156,10 @@ function drawCatch(scene) {
     image.line(x,GUTTER,x,bottom,1);
     image.line(x+PLOT_WIDTH,GUTTER,x+PLOT_WIDTH,bottom,1);
   }
-  const bar=scene.timing.beatLength*scene.timing.meter;
-  const firstBar=scene.timing.time+Math.ceil((scene.first-scene.timing.time)/bar)*bar;
-  if(bar<=0 || (scene.last-firstBar)/bar>600)throw limitError();
-  for(let time=firstBar;time<=scene.last;time+=bar){
+  for(const {time,label} of catchBarLines(scene,speedRate)){
     const {x,y}=rowAt(time);
     image.line(x,y,x+PLOT_WIDTH,y,1);
-    image.text(x+PLOT_WIDTH+3,y-4,(time/1000).toFixed(1),2);
+    image.text(x+PLOT_WIDTH+3,y-4,label,2);
   }
   const style={fruit:[5,3],droplet:[3,4],tiny:[1,4],banana:[4,5]};
   for(const item of scene.items){
@@ -158,7 +180,6 @@ function toRgba(image) {
 
 export function renderCatchJpeg({chart:text, options}) {
   if(typeof text!=="string" || text.length>CHART_BYTES)throw limitError();
-  if(options && (options.modCodes?.length || options.speedRate!==1 || options.odFlag!=null || options.cvtFlag!=null))throw scopeError();
-  const image=drawCatch(buildCatchScene(parseChart(text)));
+  const image=drawCatch(buildCatchScene(parseChart(text)),normalizedSpeed(options));
   return {body:encodeJpeg(toRgba(image),60).data,mime:"image/jpeg"};
 }

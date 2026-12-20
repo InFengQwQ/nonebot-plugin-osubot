@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {parseChart} from "./chart.mjs";
-import {renderStandardGif,sliderGeometry,sliderPosition,standardFrames} from "./standard-gif.mjs";
+import {renderStandardGif,standardFrames} from "./standard-gif.mjs";
+import {sliderGeometry,sliderPosition} from "./slider-path.mjs";
 
 import { sample } from "./fixtures/standard-gif.mjs";
 test("PreviewTime yields a 201-frame 50 ms preview; a preview too late falls back to one-second lead",()=>{
