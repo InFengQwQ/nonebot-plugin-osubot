@@ -8,7 +8,6 @@ const PALETTE = [
 ];
 const MODES = ["STANDARD", "TAIKO", "CATCH", "MANIA"];
 export const MAX_CHART_BYTES = 128 * 1024;
-const MAX_OBJECTS = 2500;
 const MAX_PREVIEW_ANCHORS = 1200;
 const INK = [5, 6, 7, 8, 9];
 
@@ -129,11 +128,7 @@ export async function renderChart({ chart: text, mode }) {
   if (mode !== "preview" && mode !== "preview-full") {
     throw Object.assign(new Error("Unknown preview mode."), { code: "UNSUPPORTED_CHART" });
   }
-  if (text.length > MAX_CHART_BYTES) {
-    throw Object.assign(new Error("Chart exceeds the native renderer limit."), { code: "CHART_LIMIT" });
-  }
   const chart = parseChart(text);
-  if (chart.hitObjects.length > MAX_OBJECTS) throw Object.assign(new Error("Too many hit objects."), { code: "CHART_LIMIT" });
   if (mode === "preview" && chart.mode === 0 && chart.hitObjects.reduce((n, note) => n + (note.slider?.points.length ?? 0), 0) > MAX_PREVIEW_ANCHORS) {
     throw Object.assign(new Error("Chart geometry exceeds the preview limit."), { code: "CHART_LIMIT" });
   }

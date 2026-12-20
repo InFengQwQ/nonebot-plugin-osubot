@@ -30,7 +30,6 @@ function ring(raster, x,y,r,width,color) {
 }
 
 export function renderStandardGif({chart:text}) {
-  if (typeof text!=="string" || text.length>128*1024) throw limit();
   const chart=parseChart(text);
   if(chart.mode!==0 || chart.hitObjects.some(n=>n.kind==="hold")) throw unsupportedChart();
   const times=standardFrames(chart);

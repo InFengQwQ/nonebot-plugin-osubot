@@ -1,7 +1,7 @@
 const MAX_CHARS = 2 * 1024 * 1024;
 const MAX_LINE = 8192;
-const MAX_TIME = 15 * 60 * 1000;
-const MAX_OBJECTS = 20_000;
+const MAX_CHART_TIME_MS = 60 * 60 * 1000;
+const MAX_BEAT_LENGTH_MS = 15 * 60 * 1000;
 const MAX_TIMING_POINTS = 10_000;
 const MAX_SLIDER_POINTS = 256;
 const MAX_TOTAL_SLIDER_POINTS = 32_768;
@@ -26,9 +26,9 @@ function number(text, min, max, integer = false) {
 
 function parseTiming(line) {
   const parts = line.split(",");
-  const time = number(parts[0], -MAX_TIME, MAX_TIME);
+  const time = number(parts[0], -MAX_CHART_TIME_MS, MAX_CHART_TIME_MS);
   const generateTicks = parts[1]?.trim() !== "NaN";
-  const beatLength = generateTicks ? number(parts[1], -MAX_TIME, MAX_TIME) : -100;
+  const beatLength = generateTicks ? number(parts[1], -MAX_BEAT_LENGTH_MS, MAX_BEAT_LENGTH_MS) : -100;
   const inherited = parts[6]?.trim() ? number(parts[6], 0, 1, true) === 0 : beatLength < 0;
   if ((!generateTicks && parts[6]?.trim() !== "0") || beatLength === 0 || (beatLength < 0) !== inherited) fail("Invalid timing-point beat length.");
   const meter = parts[2]?.trim() ? number(parts[2], 0, 256, true) || 4 : 4;
@@ -69,7 +69,7 @@ function parseObject(line) {
   const parts = line.split(",");
   const x = number(parts[0], -4096, 4096, true);
   const y = number(parts[1], -4096, 4096, true);
-  const time = number(parts[2], -MAX_TIME, MAX_TIME);
+  const time = number(parts[2], -MAX_CHART_TIME_MS, MAX_CHART_TIME_MS);
   const type = number(parts[3], 0, 255, true);
   const kind = KINDS.get(type & 139);
   if (!kind) fail("Invalid hit object type.");
@@ -79,10 +79,10 @@ function parseObject(line) {
   if (kind === "hold") {
     const body = parts[5] ?? "";
     const separator = body.indexOf(":");
-    endTime = number(separator < 0 ? body : body.slice(0, separator), time, MAX_TIME);
+    endTime = number(separator < 0 ? body : body.slice(0, separator), time, MAX_CHART_TIME_MS);
     if (separator !== -1) sample = parts.slice(5).join(",").slice(separator + 1) || DEFAULT_SAMPLE;
   } else if (kind === "spinner") {
-    endTime = number(parts[5], time, MAX_TIME);
+    endTime = number(parts[5], time, MAX_CHART_TIME_MS);
     sample = parts.slice(6).join(",") || DEFAULT_SAMPLE;
   } else if (kind === "slider") {
     slider = parseSlider(parts);
@@ -110,7 +110,7 @@ function sliderEnds(hitObjects, timingPoints, sliderMultiplier) {
     if (object.slider) {
       const { repeats, length } = object.slider;
       const endTime = object.time + length * repeats * beatLength / (100 * sliderMultiplier * sv);
-      if (endTime > MAX_TIME) fail("Slider duration exceeds the chart time limit.");
+      if (endTime > MAX_CHART_TIME_MS) fail("Slider duration exceeds the chart time limit.");
       object.endTime = endTime;
     }
   }
@@ -139,7 +139,6 @@ export function parseChart(text) {
       continue;
     }
     if (section === "HitObjects") {
-      if (hitObjects.length >= MAX_OBJECTS) fail("Too many hit objects.");
       const object = parseObject(line);
       totalSliderPoints += object.slider?.points.length ?? 0;
       if (totalSliderPoints > MAX_TOTAL_SLIDER_POINTS) fail("Too many slider control points.");
@@ -155,7 +154,7 @@ export function parseChart(text) {
       if (section === "General" && key === "Mode") {
         mode = number(value, -32768, 32767, true);
       } else if (section === "General" && key === "PreviewTime") {
-        if (/^-?\d+$/.test(value) && Math.abs(Number(value)) <= MAX_TIME) previewTime = Number(value);
+        if (/^-?\d+$/.test(value) && Math.abs(Number(value)) <= MAX_CHART_TIME_MS) previewTime = Number(value);
       } else if (section === "Difficulty") {
         if (key === "ApproachRate" && DECIMAL.test(value) && Number(value) >= 0 && Number(value) <= 18) approachRate = Number(value);
         if (key === "OverallDifficulty" && DECIMAL.test(value) && Number(value) >= 0 && Number(value) <= 18) overallDifficulty = Number(value);
@@ -174,6 +173,7 @@ export function parseChart(text) {
   hitObjects.sort((a, b) => a.time - b.time);
   sliderEnds(hitObjects, timingPoints, sliderMultiplier);
   const duration = hitObjects.reduce((last, object) => Math.max(last, object.endTime), 0);
+  if (duration - hitObjects[0].time > MAX_CHART_TIME_MS) fail("Chart exceeds one hour.", "CHART_LIMIT");
   return {
     formatVersion, mode, circleSize, keys: mode === 3 ? circleSize : null, sliderMultiplier,
     title: metadata.get("TitleUnicode") || metadata.get("Title") || "Untitled",

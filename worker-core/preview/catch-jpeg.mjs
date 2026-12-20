@@ -7,7 +7,7 @@ const PALETTE = ["#101018", "#323345", "#dce3ff", "#ff80a8", "#79c8ff", "#ffe476
 const RGB = PALETTE.map(hex => [1,3,5].map(i => parseInt(hex.slice(i,i+2),16)));
 const COLUMN_TIME = 12000, COLUMN_WIDTH = 148;
 const IMAGE_HEIGHT = 900, GUTTER = 20, PLOT_WIDTH = 108;
-const MAX_COLUMNS = 6, MAX_ITEMS = 3500, CHART_BYTES = 128*1024;
+const MAX_COLUMNS = 6, MAX_ITEMS = 3500;
 const scopeError = () => Object.assign(new Error("Unsupported Catch chart or modifiers."), {code:"UNSUPPORTED_CHART"});
 const limitError = () => Object.assign(new Error("Catch preview exceeds render limits."), {code:"CHART_LIMIT"});
 
@@ -179,7 +179,6 @@ function toRgba(image) {
 }
 
 export function renderCatchJpeg({chart:text, options}) {
-  if(typeof text!=="string" || text.length>CHART_BYTES)throw limitError();
   const image=drawCatch(buildCatchScene(parseChart(text)),normalizedSpeed(options));
   return {body:encodeJpeg(toRgba(image),60).data,mime:"image/jpeg"};
 }

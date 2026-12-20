@@ -51,7 +51,7 @@ test("preserves mania hold end time, spinner time, and custom sample names", asy
   assert.deepEqual([spinner.kind,spinner.endTime,spinner.sample], ["spinner",900,"0:0:0:0:custom,file.wav"]);
 });
 
-test("rejects malformed chart fields, unsupported modes, and over-limit object/anchor bounds", () => {
+test("rejects malformed chart fields, unsupported modes, and over-limit anchors", () => {
   function invalid(input, code = "INVALID_CHART") {
     assert.throws(() => parseChart(input), { code });
   }
@@ -60,7 +60,6 @@ test("rejects malformed chart fields, unsupported modes, and over-limit object/a
   invalid(make({objects:"64,192,NaN,1,0"}));
   invalid(make({objects:"64,192,50,129,0,100:0:0:0:0:"}));
   invalid(make({objects:"64,192,50,128,0,40:0:0:0:0:"}));
-  invalid(make({objects:("64,192,50,1,0\n").repeat(20_001)}));
   invalid(make({objects:"64,192,50,2,0,L" + "|1:2".repeat(257) + ",1,100"}));
   invalid(make({objects:"64,192,50,2,0,L|1:2,999,99999"}));
   invalid(make({objects:""}));
@@ -76,4 +75,11 @@ test("accepts the inherited osu! tick suppression sentinel as unit velocity", ()
   assert.equal(chart.timingPoints[1].generateTicks, false);
   assert.equal(chart.hitObjects[0].endTime, 600);
   assert.throws(() => parseChart(make({timing:"10,NaN,4,0,0,100,1,0"})), {code:"INVALID_CHART"});
+});
+
+test("accepts dense charts within the source-size budget and bounds chart time", () => {
+  const dense = parseChart(make({objects: ("64,192,50,1,0\n").repeat(20_001)}));
+  assert.equal(dense.hitObjects.length, 20_001);
+  assert.equal(parseChart(make({objects:"64,192,3600000,1,0"})).duration, 3600000);
+  assert.throws(() => parseChart(make({objects:"64,192,3600001,1,0"})), {code:"INVALID_CHART"});
 });
