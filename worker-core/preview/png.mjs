@@ -95,6 +95,8 @@ export class Raster {
   get width() { return this.#width; }
   get height() { return this.#height; }
 
+  copyIndices() { return this.#pixels.slice(); }
+
   #color(index) {
     if (!Number.isInteger(index) || index < 0 || index >= this.#palette.length / 3) {
       throw new RangeError('Invalid PNG palette index');
